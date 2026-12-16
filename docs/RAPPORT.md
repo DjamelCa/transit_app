@@ -758,3 +758,15 @@ La méthode `accumulateAndGet` évite ce problème grâce à une boucle de `comp
 La complexité temporelle est de O(1) sans contention, avec de possibles répétitions en cas de concurrence. La complexité mémoire est de O(1).
 
 La valeur est transmise à `Snapshot`, puis affichée dans `StudentPanel`. La simulation a affiché un record de 77 minutes. Le test de concurrence avec 8 threads et 800 000 attentes a réussi, en conservant exactement le maximum attendu de 999 999 ticks.
+
+#### Q2 — Les clients par ligne (★)
+
+**Réalisé par : Djamel Eddine Benaros**
+
+J'ai utilisé une `HashMap<Integer, Integer>` pour associer chaque numéro de ligne au nombre de clients en attente. La méthode `merge()` permet d'incrémenter le compteur de chaque ligne pendant un seul parcours des clients. Les clients Uber sont exclus.
+
+Le comptage possède une complexité temporelle moyenne de O(n) et une complexité mémoire de O(k), où n représente le nombre de clients et k le nombre de lignes présentes dans la table.
+
+La méthode `Map.copyOf()` rend la table immuable. Une `TreeMap` permet ensuite de trier les lignes pour l'affichage, avec un coût de O(k log k). Les lignes sans client ne sont pas affichées.
+
+La simulation a confirmé le résultat : 5 clients attendent un bus et 1 client attend un Uber, pour un total de 6 clients.
