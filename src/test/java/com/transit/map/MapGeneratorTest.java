@@ -107,6 +107,74 @@ class MapGeneratorTest {
                 line -> transfers.get(line).stream().mapToInt(Integer::intValue).toArray());
         assertEquals(transfers.keySet(), reachable);
     }
+    @Test
+    void gridGraphIsConnected() {
+        Settings.City gridCity = new Settings.City(
+                CITY.width(),
+                CITY.height(),
+                CITY.intersectionSpacing(),
+                CITY.busLines(),
+                "damier");
+
+        CityMap gridMap = MapGenerator.generate(gridCity, SEED);
+
+        assertEquals(
+                gridMap.nodeCount(),
+                reachableFrom(0, gridMap::neighbors).size());
+    }
+    @Test
+    void gridRoadsNeverCross() {
+        Settings.City gridCity = new Settings.City(
+                CITY.width(),
+                CITY.height(),
+                CITY.intersectionSpacing(),
+                CITY.busLines(),
+                "damier");
+
+        CityMap gridMap = MapGenerator.generate(gridCity, SEED);
+
+        List<Edge> edges = gridMap.edges();
+
+        for (int i = 0; i < edges.size(); i++) {
+            for (int j = i + 1; j < edges.size(); j++) {
+                Edge e = edges.get(i);
+                Edge f = edges.get(j);
+
+                boolean shareNode =
+                        e.a() == f.a() || e.a() == f.b()
+                                || e.b() == f.a() || e.b() == f.b();
+
+                if (!shareNode) {
+                    Node p1 = gridMap.node(e.a());
+                    Node p2 = gridMap.node(e.b());
+                    Node q1 = gridMap.node(f.a());
+                    Node q2 = gridMap.node(f.b());
+
+                    double d1 = cross(q1, q2, p1);
+                    double d2 = cross(q1, q2, p2);
+                    double d3 = cross(p1, p2, q1);
+                    double d4 = cross(p1, p2, q2);
+
+                    assertFalse(d1 * d2 < 0 && d3 * d4 < 0);
+                }
+            }
+        }
+    }
+    @Test
+    void gridHasExpectedDimensions() {
+        Settings.City gridCity = new Settings.City(
+                CITY.width(),
+                CITY.height(),
+                CITY.intersectionSpacing(),
+                CITY.busLines(),
+                "damier");
+
+        RoadLayout layout = RoadLayout.generate(
+                gridCity, new java.util.Random(SEED));
+
+        assertEquals(126, layout.intersections().size());
+        assertEquals(229, layout.roads().size());
+    }
 
     // ------------------------------------------------------------------ outils
 

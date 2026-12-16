@@ -18,9 +18,16 @@ import java.util.Properties;
 public record Settings(long seed, City city, Fleet fleet, Customers customers, Fares fares, int ticksPerSecond) {
 
     /** Changer l'une de ces valeurs régénère la carte. */
-    public record City(int width, int height, double intersectionSpacing, int busLines) {
-    }
+    public record City(int width, int height,
+                       double intersectionSpacing, int busLines,
+                       String roadLayout) {
 
+        public City(int width, int height,
+                    double intersectionSpacing, int busLines) {
+            this(width, height, intersectionSpacing,
+                    busLines, "organique");
+        }
+    }
     public record Fleet(int busesPerLine, int busCapacity, int ubers) {
     }
 
@@ -86,7 +93,8 @@ public record Settings(long seed, City city, Fleet fleet, Customers customers, F
                         (int) keys.integer("city.width", 800, 4800),
                         (int) keys.integer("city.height", 600, 3200),
                         keys.decimal("city.intersectionSpacing", 80, 400),
-                        (int) keys.integer("city.busLines", 1, 20)),
+                        (int) keys.integer("city.busLines", 1, 20),
+                        readRoadLayout(p)),
                 new Fleet(
                         (int) keys.integer("fleet.busesPerLine", 1, 10),
                         (int) keys.integer("fleet.busCapacity", 1, 100),
@@ -103,5 +111,16 @@ public record Settings(long seed, City city, Fleet fleet, Customers customers, F
                         keys.decimal("fares.uberBase", 0, 50),
                         keys.decimal("fares.uberPerMinute", 0, 10)),
                 (int) keys.integer("engine.ticksPerSecond", 1, 200));
+    }
+    private static String readRoadLayout(Properties p) {
+        String layout = p.getProperty(
+                "city.roadLayout", "organique").trim();
+
+        if (!layout.equals("organique") && !layout.equals("damier")) {
+            throw new IllegalArgumentException(
+                    "city.roadLayout doit être organique ou damier");
+        }
+
+        return layout;
     }
 }

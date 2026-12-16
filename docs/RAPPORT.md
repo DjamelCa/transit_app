@@ -795,3 +795,29 @@ La recherche dans le cache possède une complexité moyenne de O(1). Avec 51 arr
 La méthode `synchronized` protège la HashMap contre les accès concurrents. Les listes mémorisées sont rendues immuables avec `List.copyOf()`.
 
 Sur 10 000 appels identiques pour les deux versions, le temps sans cache est de 87,68 ms, contre 15,45 ms avec cache, soit une accélération mesurée de 5,67 fois. Les sept tests de TripPlannerTest ont réussi et les itinéraires restent identiques.
+
+#### Q15 — Une ville en damier (★★★)
+
+**Réalisé par : Djamel Eddine Benaros**
+
+J'ai ajouté un deuxième mode de génération de ville à l'aide d'un tableau bidimensionnel `int[][]`. Chaque case contient l'identifiant d'une intersection. Pour une grille de C colonnes, l'identifiant est calculé par `id = row * C + col`. Inversement, la rangée est obtenue avec `id / C` et la colonne avec `id % C`.
+
+Chaque intersection est reliée à celle de droite et à celle du dessous, ce qui évite les routes en double. Un léger décalage aléatoire de 3 % de l'espacement rend la ville moins artificielle.
+
+Pour R rangées et C colonnes, le nombre d'intersections est R × C et le nombre de routes avant subdivision est R × (C − 1) + C × (R − 1). La complexité temporelle et spatiale de la génération de la grille est O(R × C).
+
+Le paramètre `city.roadLayout` permet de choisir entre `organique` et `damier`. Le mode organique reste celui par défaut.
+
+| Critère | Organique | Damier |
+|---|---:|---:|
+| Heure simulée | 17:02 | 17:21 |
+| Nœuds | 811 | 813 |
+| Arêtes | 917 | 916 |
+| Lignes de bus | 7 | 7 |
+| Clients arrivés | 363 | 347 |
+| Attente moyenne | 30,2 min | 36,3 min |
+| Trajet moyen | 94,9 min | 113,2 min |
+
+Dans cette expérience, la ville organique offre des trajets plus courts et une attente moyenne inférieure. Le damier impose principalement des déplacements horizontaux et verticaux, ce qui peut allonger certains itinéraires. Les heures de mesure diffèrent de 19 minutes, ce qui limite la précision de la comparaison.
+
+Trois tests unitaires ont été ajoutés pour vérifier la connexité du damier, l'absence de croisements incorrects et le nombre attendu d'intersections et de routes. Les 11 tests de `MapGeneratorTest` ont réussi.
