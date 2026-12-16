@@ -745,3 +745,16 @@ Il faudrait également ajouter des tests unitaires pour vérifier les itinérair
 
 Cette proposition respecte l'architecture actuelle en conservant la séparation entre le modèle, les agents, le moteur et l'interface graphique.
 
+### Partie C — Développement
+
+#### Q1 — La plus longue attente (★)
+
+**Réalisé par : Djamel Eddine Benaros**
+
+J'ai utilisé un `AtomicLong` pour conserver la plus longue attente avant une montée. Avec un simple `long`, deux threads peuvent lire un record de 20, puis vouloir écrire respectivement 50 et 30. Si le deuxième écrit en dernier, le record de 50 est perdu.
+
+La méthode `accumulateAndGet` évite ce problème grâce à une boucle de `compareAndSet` qui garantit une mise à jour atomique du maximum. Un `LongAdder` ne convient pas, car il sert à additionner des valeurs et non à conserver un maximum global.
+
+La complexité temporelle est de O(1) sans contention, avec de possibles répétitions en cas de concurrence. La complexité mémoire est de O(1).
+
+La valeur est transmise à `Snapshot`, puis affichée dans `StudentPanel`. La simulation a affiché un record de 77 minutes. Le test de concurrence avec 8 threads et 800 000 attentes a réussi, en conservant exactement le maximum attendu de 999 999 ticks.
