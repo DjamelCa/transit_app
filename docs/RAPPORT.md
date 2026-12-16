@@ -196,31 +196,14 @@ Le moteur conserve également de bonnes performances dans les scénarios complex
 
 **Question 1**
 
-Les valeurs par défaut se trouvent dans `src/main/resources/simulation.properties`.
-
-Lorsqu'on sélectionne le scénario `gros-bus` :
-
-1. `ScenarioChooser.choose()` récupère le nom du scénario sélectionné.
-2. `Scenarios.load()` charge la ressource `/scenarios/gros-bus.properties` avec `Resources.open()`.
-3. `Settings.withOverrides()` appelle `readDefaults()` pour charger les valeurs par défaut.
-4. `properties.load(reader)` remplace les valeurs présentes dans le scénario.
-5. `Settings.from()` vérifie les paramètres avec la classe `Keys` et construit un objet `Settings`.
 
 **Question 2**
 
-La méthode `Resources.open()` utilise `getResourceAsStream()` pour accéder aux ressources depuis le classpath. Les fichiers restent accessibles indépendamment du dossier de travail. Cela permet de lancer le programme avec le bouton Play d'IntelliJ sans devoir configurer manuellement le chemin des fichiers.
+
 
 **Question 3 — Expérience**
 
-Nous avons créé un fichier `test-invalide.properties` contenant `fleet.busCapacity = 0`, puis nous l'avons sélectionné avec le bouton « Autre fichier… ».
 
-Le programme a affiché le message suivant :
-
-`fleet.busCapacity = 0 : hors plage [1 .. 100]`
-
-La méthode `Keys.check()` refuse cette valeur en déclenchant une `IllegalArgumentException`. Cette exception est interceptée par `ScenarioChooser.choose()`, qui affiche une fenêtre intitulée « Scénario invalide ».
-
-Cette validation permet de détecter une mauvaise configuration avant le démarrage de la simulation, plutôt que de provoquer un problème pendant son exécution.
 
 ### 3. Graph — Dijkstra générique
 
