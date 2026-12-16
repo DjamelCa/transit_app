@@ -9,6 +9,7 @@ import java.util.concurrent.Executors;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Race n° 3 : des mises à jour concurrentes des compteurs ne doivent pas se perdre.
@@ -48,5 +49,45 @@ class MetricsRaceTest {
         assertEquals(500, metrics.averageTripPriceCents(), 1e-9);
         assertEquals(2.0 / Time.TICKS_PER_SIM_MINUTE, metrics.averageWaitMinutes(), 1e-12);
         assertEquals(3.0 / Time.TICKS_PER_SIM_MINUTE, metrics.averageTripMinutes(), 1e-12);
+    }
+    @Test
+    void longestWaitIsNeverLost() throws Exception {
+        Metrics metrics = new Metrics();
+        CountDownLatch startGate = new CountDownLatch(1);
+
+        try (ExecutorService pool = Executors.newFixedThreadPool(THREADS)) {
+            for (int t = 0; t < THREADS; t++) {
+                int threadId = t;
+
+                pool.submit(() -> {
+                    startGate.await();
+
+                    for (int i = 0; i < UPDATES_PER_THREAD; i++) {
+                        long waitTicks;
+
+                        if (threadId == 0 && i == 50_000) {
+                            waitTicks = 999_999;
+                        } else {
+                            waitTicks = ThreadLocalRandom.current()
+                                    .nextLong(999_999);
+                        }
+
+                        metrics.recordBoarding(waitTicks);
+                    }
+
+                    return null;
+                });
+            }
+
+            startGate.countDown();
+        }
+
+        assertEquals(
+                Time.ticksToMinutes(999_999),
+                metrics.longestWaitMinutes(),
+                1e-9
+        );
+
+        assertEquals(800_000, metrics.boarded());
     }
 }

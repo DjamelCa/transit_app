@@ -2,6 +2,7 @@ package com.transit.metrics;
 
 import com.transit.model.Time;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Les compteurs globaux du tableau de bord, mis à jour en même temps par les clients pendant la phase parallèle.
@@ -15,6 +16,7 @@ public final class Metrics {
     private final LongAdder boarded = new LongAdder();
     private final LongAdder delivered = new LongAdder();
     private final LongAdder totalWaitTicks = new LongAdder();
+    private final AtomicLong longestWaitTicks = new AtomicLong();
     private final LongAdder totalTripTicks = new LongAdder();
     private final LongAdder transfers = new LongAdder();
     private final LongAdder busFares = new LongAdder();
@@ -27,10 +29,11 @@ public final class Metrics {
         spawned.increment();
     }
 
-    // TODO Q1 (★) : garder la plus longue attente avec un AtomicLong (accumulateAndGet) — voir docs/QUESTIONS.md
+    // Fait Q1 (★) : garder la plus longue attente avec un AtomicLong (accumulateAndGet) — voir docs/QUESTIONS.md
     public void recordBoarding(long waitTicks) {
         boarded.increment();
         totalWaitTicks.add(waitTicks);
+        longestWaitTicks.accumulateAndGet(waitTicks, Math::max);
     }
 
     /**
@@ -72,6 +75,10 @@ public final class Metrics {
     /** Attente moyenne à un arrêt avant chaque montée, en minutes simulées. */
     public double averageWaitMinutes() {
         return average(totalWaitTicks.sum(), boarded.sum());
+    }
+    /** Plus longue attente avant une montée, en minutes simulées. */
+    public double longestWaitMinutes() {
+        return Time.ticksToMinutes(longestWaitTicks.get());
     }
 
     /** Trajet porte-à-porte moyen (attentes + courses + correspondances), en minutes simulées. */
