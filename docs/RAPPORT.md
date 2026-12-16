@@ -770,3 +770,16 @@ Le comptage possède une complexité temporelle moyenne de O(n) et une complexit
 La méthode `Map.copyOf()` rend la table immuable. Une `TreeMap` permet ensuite de trier les lignes pour l'affichage, avec un coût de O(k log k). Les lignes sans client ne sont pas affichées.
 
 La simulation a confirmé le résultat : 5 clients attendent un bus et 1 client attend un Uber, pour un total de 6 clients.
+#### Q14 — La route des Uber par parcours en largeur (★★★)
+
+**Réalisé par : Djamel Eddine Benaros**
+
+J'ai remplacé Dijkstra par un parcours en largeur (BFS) utilisant une `ArrayDeque` et un tableau de prédécesseurs. Le chemin est reconstruit depuis la destination jusqu'au départ, puis inversé.
+
+Le BFS trouve un plus court chemin lorsque toutes les arêtes ont le même coût. Par exemple, si A → B coûte 10 et que A → C → B coûte 2 au total, le BFS choisira A → B, car ce chemin contient moins d'arêtes, contrairement à Dijkstra.
+
+La complexité temporelle du BFS est de O(V + E), contre O((V + E) log V) pour Dijkstra sur un graphe simple. Le BFS utilise une mémoire supplémentaire de O(V).
+
+Les 100 trajets aléatoires comparés possèdent la même longueur avec les deux algorithmes. Le trajet de 4 à 0 donne correctement [4, 2, 1, 0].
+
+Sur 1 000 trajets identiques, Dijkstra prend 78,73 ms et le BFS 7,80 ms. Le BFS est donc 10,09 fois plus rapide lors de cette mesure. Les trois tests de RoadsTest ont réussi.
