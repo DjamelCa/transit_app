@@ -191,3 +191,557 @@ Les expériences montrent que la capacité, la fréquence des bus et le nombre d
 Notre scénario personnalisé equilibre présente des résultats encourageants concernant le temps d'attente et la durée des trajets.
 
 Le moteur conserve également de bonnes performances dans les scénarios complexes testés. Toutefois, les limites du modèle et le nombre réduit de mesures empêchent de généraliser directement ces résultats à une véritable ville.
+
+### 2. Settings — Les réglages Partie B
+
+**Question 1**
+
+Les valeurs par défaut se trouvent dans `src/main/resources/simulation.properties`.
+
+Lorsqu'on sélectionne le scénario `gros-bus` :
+
+1. `ScenarioChooser.choose()` récupère le nom du scénario sélectionné.
+2. `Scenarios.load()` charge la ressource `/scenarios/gros-bus.properties` avec `Resources.open()`.
+3. `Settings.withOverrides()` appelle `readDefaults()` pour charger les valeurs par défaut.
+4. `properties.load(reader)` remplace les valeurs présentes dans le scénario.
+5. `Settings.from()` vérifie les paramètres avec la classe `Keys` et construit un objet `Settings`.
+
+**Question 2**
+
+La méthode `Resources.open()` utilise `getResourceAsStream()` pour accéder aux ressources depuis le classpath. Les fichiers restent accessibles indépendamment du dossier de travail. Cela permet de lancer le programme avec le bouton Play d'IntelliJ sans devoir configurer manuellement le chemin des fichiers.
+
+**Question 3 — Expérience**
+
+Nous avons créé un fichier `test-invalide.properties` contenant `fleet.busCapacity = 0`, puis nous l'avons sélectionné avec le bouton « Autre fichier… ».
+
+Le programme a affiché le message suivant :
+
+`fleet.busCapacity = 0 : hors plage [1 .. 100]`
+
+La méthode `Keys.check()` refuse cette valeur en déclenchant une `IllegalArgumentException`. Cette exception est interceptée par `ScenarioChooser.choose()`, qui affiche une fenêtre intitulée « Scénario invalide ».
+
+Cette validation permet de détecter une mauvaise configuration avant le démarrage de la simulation, plutôt que de provoquer un problème pendant son exécution.
+
+### 3. Graph — Dijkstra générique
+
+**Question 1**
+
+Dans `ShortestPath.find()`, la `PriorityQueue` permet de traiter en premier le nœud ayant le coût cumulé le plus faible. Chaque entrée est représentée par un record `Entry<N>` contenant un nœud et son coût depuis le départ. La méthode `queue.poll()` récupère et retire l'entrée la moins coûteuse.
+
+**Question 2**
+
+Une entrée périmée est une entrée pour laquelle un chemin moins coûteux a été découvert après son insertion dans la file.
+
+Par exemple, si un nœud est accessible avec un coût de 5, puis qu'un meilleur chemin de coût 2 est découvert, l'ancienne entrée de coût 5 devient périmée.
+
+Dans `ShortestPath.find()`, la condition `head.cost() > cost.get(head.node())` permet d'ignorer ces entrées.
+
+Cette méthode évite de rechercher et de supprimer une entrée particulière dans la file de priorité, une opération qui pourrait coûter O(n).
+
+**Question 3**
+
+Nous avons utilisé Alt + F7 dans IntelliJ sur la méthode `ShortestPath.find()` et trouvé trois utilisations.
+
+| Méthode | Nœud | Coût d'un pas |
+|---|---|---|
+| `Roads.fastestRoute()` | Nœud du réseau routier | Une minute simulée par tronçon |
+| `TripPlanner.planByBus()` | Paire (arrêt, ligne), représentée par un `Boarding` | Temps de déplacement et d'arrêt, ou temps estimé de correspondance |
+| `BusLinePlanner.drawCandidate()` | Intersection | Longueur de la route multipliée par une pénalité de réutilisation |
+
+Dans `Roads.steps()`, chaque déplacement vers un voisin coûte 1.
+
+Dans `BusNetwork.addRides()`, le coût est calculé avec `(i - previousIndex) + DWELL_MINUTES`. Dans `BusNetwork.addTransfers()`, le coût d'un changement de ligne correspond à `transferMinutes`.
+
+Dans `BusLinePlanner.steps()`, le coût est calculé avec `length * (1 + REUSE_PENALTY * usage)`, où la pénalité vaut 3.0. Cela favorise les routes qui ne sont pas déjà utilisées par d'autres lignes.
+
+**Question 4**
+
+La complexité temporelle de `ShortestPath.find()` est O((V + E) log(V + E)), où V représente le nombre de nœuds et E le nombre de pas du graphe.
+
+Les accès aux HashMap coûtent O(1) en moyenne. Les insertions et les retraits dans la PriorityQueue sont logarithmiques. Comme plusieurs entrées peuvent correspondre au même nœud, la file peut contenir des entrées périmées.
+
+Pour un graphe simple, cette complexité peut être exprimée sous la forme O((V + E) log V).
+
+### 4. Trip — Les trajets
+
+**Question 1**
+
+Un `Boarding` est un record contenant deux entiers : `stop` et `line`. Il représente un arrêt sur une ligne de bus particulière.
+
+Il est nécessaire de représenter une paire (arrêt, ligne) plutôt qu'un simple arrêt pour distinguer les déplacements sur une même ligne des changements de ligne.
+
+Par exemple, si l'arrêt 15 est desservi par les lignes 3 et 7, `Boarding(15, 3)` et `Boarding(15, 7)` sont deux nœuds différents. Passer de l'un à l'autre représente une correspondance dont le coût est `transferMinutes`.
+
+**Question 2**
+
+La méthode `TripPlanner.toRides()` transforme une liste de `Boarding` en une liste de `BusRide`.
+
+Elle conserve le début de la course dans `rideStart` et parcourt les nœuds du chemin. Lorsqu'elle détecte un changement de ligne, elle crée un `BusRide` pour terminer la course précédente et commence une nouvelle course. Après la boucle, elle ajoute la dernière course.
+
+Par exemple, pour le chemin suivant :
+
+- Boarding(1, 3)
+- Boarding(2, 3)
+- Boarding(5, 3)
+- Boarding(5, 7)
+- Boarding(8, 7)
+
+Le résultat est :
+
+- BusRide(3, 1, 5)
+- BusRide(7, 5, 8)
+
+Le client effectue donc une correspondance à l'arrêt 5.
+
+**Question 3**
+
+L'interface `Ride` est déclarée `sealed` pour limiter ses implémentations aux deux types de courses autorisés : `BusRide` et `UberRide`.
+
+Dans la méthode `Snapshot.view(Customer c)` du paquetage `engine`, un switch traite ces deux types :
+
+```java
+return switch (c.currentRide()) {
+    case BusRide ride -> new CustomerView(
+        c.id(), ride.from(), CustomerView.Mode.BUS,
+        ride.line(), c.waitingSince());
+    case UberRide ride -> new CustomerView(
+        c.id(), ride.from(), CustomerView.Mode.UBER,
+        0, c.waitingSince());
+};
+```
+
+Grâce à l'interface sealed, le compilateur sait que tous les types possibles sont traités. Il n'est donc pas nécessaire d'ajouter un cas default.
+
+**Question 4**
+
+La classe `Fares` conserve les montants en cents dans des variables de type `long` pour éviter l'accumulation des erreurs d'arrondi liées au type `double`.
+
+Par exemple, en Java, 0.1 + 0.2 donne 0.30000000000000004 avec des double, alors que 10 + 20 donne exactement 30 cents avec des long.
+
+La méthode `cents()` convertit les dollars en cents avec `Math.round(dollars * CENTS_PER_DOLLAR)`.
+
+La méthode `uberRideCents()` calcule le prix d'une course Uber selon sa durée et arrondit la partie variable au cent avant de l'ajouter au prix de base.
+
+### 5. Agent — Les agents et la concurrence
+
+**Question 1**
+
+Le bus utilise deux variables pour se déplacer sur sa ligne : `index`, qui représente sa position dans la liste des nœuds, et `direction`, qui vaut 1 à l'aller et -1 au retour.
+
+Dans `update()`, le bus attend la fin de son temps d'arrêt avant d'appeler `departToNextNode()`.
+
+Cette méthode vérifie si `index + direction` dépasse les limites de la liste. Si c'est le cas, elle inverse la direction avec `direction = -direction`.
+
+Par exemple, pour une ligne de cinq nœuds, si index vaut 4 et direction vaut 1, le prochain indice serait 5. Le bus inverse alors sa direction et repart vers l'indice 3.
+
+La méthode `movement.step()` fait avancer le bus et, lorsqu'un tronçon est terminé, son indice est mis à jour.
+
+**Question 2**
+
+Le client possède quatre états :
+
+- WAITING : le client attend un véhicule.
+- ASSIGNED : un Uber a réservé le client.
+- IN_TRANSIT : le client est dans un véhicule.
+- ARRIVED : le client a terminé son trajet.
+
+Diagramme des transitions :
+
+```text
+WAITING ── tryClaim() ──> ASSIGNED
+   │                         │
+   │ tryToBoard()            │ pickedUp()
+   │                         │
+   └──────> IN_TRANSIT <─────┘
+                 │
+                 │ finishRide()
+                 │
+                 ├──> ARRIVED (trajet terminé)
+                 │
+                 └──> WAITING (course suivante)
+```
+
+Pour un trajet en bus, le client contrôle sa montée avec `tryToBoard()` et sa descente avec `getOffAtLastStop()`.
+
+Pour un trajet en Uber, c'est l'Uber qui appelle `tryClaim()` depuis `claimNearestRequest()`, puis `pickedUp()` et `droppedOff()` depuis `arrive()`.
+
+La méthode `finishRide()` détermine si le client est arrivé à sa destination finale ou s'il doit attendre une autre course.
+
+**Question 3**
+
+Les classes `Bus` et `Uber` utilisent la composition plutôt que l'héritage. Elles possèdent chacune un attribut `private final Movement movement`.
+
+La classe `Movement` centralise les déplacements, la vérification des nœuds voisins, la progression entre deux nœuds et le calcul des coordonnées interpolées.
+
+Cette approche évite la duplication du code sans imposer une classe mère `Vehicle`. Les deux agents peuvent conserver des comportements différents : le bus suit une ligne fixe, tandis que l'Uber recherche des clients et calcule ses itinéraires dynamiquement.
+
+**Question 4**
+
+La méthode `Bus.tryBoard()` utilise un `AtomicInteger` et une boucle avec `compareAndSet()` pour éviter les problèmes de concurrence.
+
+Sans cette protection, deux clients pourraient lire simultanément un compteur de 29 passagers dans un bus de 30 places. Les deux constateraient qu'une place est disponible et pourraient être acceptés, alors qu'il ne reste qu'une seule place.
+
+Avec `compareAndSet(29, 30)`, un seul thread réussit. L'autre recommence la boucle, lit la nouvelle valeur de 30 et retourne false.
+
+La boucle garantit ainsi que la capacité du bus est respectée, même lorsque plusieurs clients essaient de monter simultanément.
+
+La méthode `alight()` utilise également une opération atomique, `decrementAndGet()`, pour libérer une place.
+
+**Question 5**
+
+Deux Uber peuvent essayer de réserver le même client pendant un même tick.
+
+La méthode `Customer.tryClaim()` utilise :
+
+```java
+return state.compareAndSet(State.WAITING, State.ASSIGNED);
+```
+
+L'état du client est stocké dans un `AtomicReference<State>`.
+
+Un seul Uber peut réussir la transition atomique de WAITING vers ASSIGNED. Si un deuxième Uber tente de réserver le même client, son opération échoue, car l'état n'est plus WAITING.
+
+Dans `Uber.claimNearestRequest()`, l'Uber qui échoue continue de rechercher un autre client.
+
+Sans cette protection, deux Uber pourraient prendre en charge le même client.
+
+**Question 6**
+
+`VehicleView` et `CustomerView` sont des records immuables contenant uniquement les informations nécessaires à l'interface graphique.
+
+`VehicleView` contient notamment le type du véhicule, sa position actuelle et précédente, son nombre de passagers, sa capacité et sa disponibilité.
+
+`CustomerView` contient l'identifiant du client, son nœud d'attente, son mode de transport, sa ligne et le tick depuis lequel il attend.
+
+La méthode `Snapshot.capture()` récupère ces informations à la fin d'un tick. Les listes sont ensuite protégées contre les modifications avec `List.copyOf()`.
+
+L'interface graphique ne lit donc pas directement les objets mutables `Bus`, `Uber` ou `Customer`. Elle utilise une photographie cohérente et immuable du monde, ce qui évite les lectures concurrentes d'un état en cours de modification.
+
+### 6. Metrics — Les compteurs concurrents
+
+**Question 1**
+
+L'opération `long++` n'est pas atomique. Elle se décompose en trois étapes : lire la valeur actuelle, ajouter 1 et enregistrer la nouvelle valeur.
+
+Par exemple, si deux threads lisent simultanément un compteur qui vaut 100, ils peuvent tous les deux calculer 101 et enregistrer cette valeur. Le résultat final sera 101 au lieu de 102.
+
+Une incrémentation est donc perdue. C'est une condition de concurrence (race condition).
+
+**Question 2**
+
+La classe `Metrics` utilise des `LongAdder` plutôt que des `AtomicLong`, car plusieurs threads mettent à jour les compteurs simultanément.
+
+Un `AtomicLong` utilise une seule valeur partagée, tandis qu'un `LongAdder` peut répartir les mises à jour sur plusieurs cellules afin de réduire la contention entre les threads.
+
+La méthode `sum()` additionne ensuite ces cellules. Elle ne garantit pas une photographie atomique pendant des modifications concurrentes, mais cela convient à la simulation puisque les statistiques sont récupérées à la fin du tick.
+
+Un `AtomicLong` serait préférable lorsqu'une opération atomique doit être effectuée sur une valeur unique, par exemple pour conserver le plus long temps d'attente avec `accumulateAndGet()`.
+
+**Question 3 — Expérience pratique**
+
+J'ai exécuté les tests `MetricsRaceTest` et `BoardingRaceTest` dans IntelliJ.
+
+| Test | Résultat | Durée |
+|---|---|---|
+| MetricsRaceTest original | Réussi | 99 ms |
+| BoardingRaceTest original | Réussi | 125 ms |
+| MetricsRaceTest avec un long | Échec | 103 ms |
+| MetricsRaceTest après restauration | Réussi | 119 ms |
+
+Le test `MetricsRaceTest` utilise huit threads qui effectuent chacun 100 000 itérations, soit un total attendu de 800 000 arrivées.
+
+J'ai temporairement remplacé le compteur `LongAdder delivered` par un simple `long` et remplacé `delivered.increment()` par `delivered++`.
+
+Le test a échoué à la ligne 44 de `MetricsRaceTest.java`, sur l'assertion suivante :
+
+```java
+assertEquals(expected, metrics.delivered());
+```
+
+Résultats observés :
+
+- Nombre d'arrivées attendu : 800 000.
+- Nombre d'arrivées obtenu : 443 706.
+- Nombre d'incrémentations perdues : 356 294.
+- Pourcentage de pertes : 44,54 %.
+
+Cette expérience démontre que l'utilisation d'un simple long provoque des pertes de mises à jour lorsque plusieurs threads modifient simultanément le compteur.
+
+J'ai ensuite restauré le fichier `Metrics.java` avec Git et relancé le test. Celui-ci a réussi en 119 ms, confirmant que le LongAdder corrige le problème observé.
+
+La modification temporaire n'est pas destinée à être conservée dans le projet.
+
+### 7. Engine — Le moteur de simulation
+
+**Question 1 — Les quatre phases d'un tick**
+
+La méthode `Simulation.tick()` comporte quatre phases :
+
+1. Les bus avancent séquentiellement sur le thread du moteur. Les bus présents aux arrêts sont ensuite actualisés.
+2. Les Uber agissent en parallèle avec `parallelStream()` et essaient de réserver les clients disponibles.
+3. Les clients sont traités en parallèle. Tous les clients qui doivent descendre sont traités avant ceux qui souhaitent monter.
+4. Le moteur retire les clients arrivés, crée de nouveaux clients et publie un Snapshot immuable.
+
+L'ordre des phases est important pour garantir la cohérence de la simulation. Par exemple, les descentes doivent être terminées avant les montées afin de libérer les places dans les bus.
+
+**Question 2 — Le rythme du moteur**
+
+La méthode `Simulation.run()` utilise `System.nanoTime()` pour déterminer le moment prévu du prochain tick.
+
+La durée d'un tick est calculée en divisant un milliard de nanosecondes par le nombre de ticks par seconde multiplié par la vitesse choisie.
+
+Lorsque le moteur est en avance, `LockSupport.parkNanos(wait)` lui permet d'attendre.
+
+La constante `MAX_LAG_NANOS` vaut 250 000 000 nanosecondes, soit 250 ms. Si le moteur dépasse ce retard, il réinitialise le moment prévu du prochain tick pour éviter d'accumuler un retard trop important.
+
+**Question 3 — Mesure du rythme réel**
+
+Dans `DashboardPanel.refresh()`, le rythme réel est calculé avec la formule suivante :
+
+```java
+measuredTicksPerSecond =
+    (snapshot.tick() - lastTick) * 1e9
+    / (now - lastMeasureNanos);
+```
+
+Cette mesure est effectuée à des intervalles d'au moins une seconde réelle.
+
+Le rythme visé correspond à `simulation.ticksPerSecond() * simulation.speed()`.
+
+Si le rythme réel reste inférieur au rythme visé alors que la simulation n'est pas en pause, cela signifie que le moteur n'arrive pas à suivre la vitesse demandée.
+
+**Question 4 — Expérience avec le débogueur**
+
+J'ai lancé la simulation en mode Debug dans IntelliJ avec le scénario default.
+
+J'ai placé un point d'arrêt dans `Customer.boardIfPossible()`, à la ligne 84, car dans cette version du programme, `Simulation.tick()` appelle directement cette méthode plutôt que `Customer.update()`.
+
+Le point d'arrêt a été atteint au tick 19.
+
+J'ai observé les threads suivants :
+
+- `simulation-engine` : thread principal du moteur.
+- `AWT-EventQueue-0` : thread de l'interface graphique Swing.
+- Plusieurs threads `ForkJoinPool.commonPool...` : threads utilisés pour les traitements parallèles.
+
+Le thread `simulation-engine` exécutait la méthode `Customer.boardIfPossible()`, appelée depuis `Simulation.tick()`, à la ligne 128.
+
+Le thread `AWT-EventQueue-0` exécutait notamment `DashboardPanel.refresh()`.
+
+Certains threads du ForkJoinPool étaient en attente. Cette expérience montre que le moteur et l'interface graphique utilisent des threads distincts et que le thread du moteur peut également participer aux opérations parallèles.
+
+**Question 5 — Les données partagées**
+
+| Donnée | Écriture | Lecture | Protection |
+|---|---|---|---|
+| Bus.passengers | Clients | Clients et moteur | AtomicInteger |
+| Customer.state | Clients et Uber | Clients, Uber et moteur | AtomicReference |
+| Compteurs Metrics | Agents et moteur | Moteur | LongAdder |
+| Simulation.snapshot | Moteur | Interface graphique | volatile et immutabilité |
+| Simulation.speed | Interface graphique | Moteur et interface | volatile |
+| Simulation.paused | Interface graphique | Moteur et interface | volatile |
+
+Ces mécanismes permettent de partager les données entre les threads tout en évitant les problèmes de concurrence et de visibilité.
+
+**Question 6 — Le Snapshot**
+
+Le Snapshot est déclaré volatile dans la classe Simulation :
+
+```java
+private volatile Snapshot snapshot;
+```
+
+Le mot-clé `volatile` garantit la visibilité du nouveau Snapshot entre le moteur et l'interface graphique.
+
+Le Snapshot est également immuable. Ses listes sont protégées avec `List.copyOf()` et ses données sont représentées par des records immuables.
+
+Sans volatile, l'interface pourrait continuer à lire une ancienne version du Snapshot.
+
+Si le Snapshot était mutable et modifié simultanément, l'interface pourrait afficher des données incohérentes.
+
+La combinaison de volatile et de l'immutabilité permet donc au moteur et à l'interface de partager un état cohérent sans utiliser de verrou explicite.
+
+### 8. UI — Interface graphique
+
+**Question 1 — Optimisation du dessin de la carte**
+
+La classe `MapRenderer` dessine les routes, les lignes de bus, les arrêts et les numéros de ligne dans un `BufferedImage`.
+
+Puisque la carte est statique, il est inutile de recalculer son dessin à chaque rafraîchissement.
+
+Avec 1 000 tronçons et 60 images par seconde, redessiner la carte nécessiterait 60 000 dessins de tronçons par seconde.
+
+La classe `SimulationPanel` conserve donc cette image dans `mapImage` et la réutilise avec `g.drawImage()`. Elle est recréée uniquement lorsque la taille du panneau change ou lors du premier affichage.
+
+Cette technique réduit la charge de calcul et améliore la fluidité de l'interface.
+
+**Question 2 — Interpolation des véhicules**
+
+Dans `SimulationPanel.drawVehicles()`, le coefficient `alpha` est calculé en divisant le temps écoulé depuis la publication du Snapshot par la durée d'un tick.
+
+La méthode `Math.clamp()` limite ce coefficient entre 0 et 1.
+
+La position affichée est calculée avec les formules suivantes :
+
+```java
+double x = v.previousX() + (v.x() - v.previousX()) * alpha;
+double y = v.previousY() + (v.y() - v.previousY()) * alpha;
+```
+
+À 20 ticks par seconde, un tick dure 50 ms. Après 25 ms, alpha vaut 0,5 et le véhicule est affiché à mi-chemin entre sa position précédente et sa position actuelle.
+
+Cette interpolation permet d'afficher des déplacements fluides même lorsque le moteur fonctionne à une fréquence inférieure à celle de l'interface graphique.
+
+**Question 3 — Rafraîchissement du tableau de bord**
+
+La méthode `DashboardPanel.refresh()` est appelée régulièrement par un minuteur Swing créé dans le constructeur de `MainWindow`.
+
+```java
+new Timer(FRAME_MILLIS, e -> {
+    canvas.repaint();
+    dashboard.refresh();
+}).start();
+```
+
+La constante `FRAME_MILLIS` vaut 16 ms, ce qui correspond théoriquement à 62,5 rafraîchissements par seconde, soit environ 60.
+
+Ces opérations sont exécutées sur l'EDT (Event Dispatch Thread), indépendamment du thread du moteur.
+
+Lors de l'expérience avec le débogueur, j'ai également observé que le thread `AWT-EventQueue-0` exécutait `DashboardPanel.refresh()`.
+
+**Question 4 — Ajouter une nouvelle statistique**
+
+Pour ajouter une nouvelle statistique, par exemple le plus long temps d'attente avant de monter dans un véhicule, il faut suivre les étapes suivantes :
+
+1. Ajouter un compteur dans `Metrics.java`, par exemple un `AtomicLong` pour conserver l'attente maximale.
+2. Mettre à jour ce compteur dans `Metrics.recordBoarding()` avec `accumulateAndGet()` et `Math::max`.
+3. Ajouter une méthode permettant de récupérer cette valeur.
+4. Ajouter un champ correspondant dans le record `Snapshot.Stats`.
+5. Récupérer la valeur dans `Snapshot.capture()` lors du bilan du moteur.
+6. Dans `StudentPanel.refresh()`, lire la statistique depuis `snapshot.stats()` et ajouter le texte correspondant à la liste `lines`.
+
+La méthode `show()` de StudentPanel se charge ensuite d'afficher les lignes dans des JLabel.
+
+Cette organisation respecte la séparation entre le moteur et l'interface graphique. Le moteur calcule les statistiques et l'interface lit uniquement les données immuables du Snapshot.
+
+### 9. Map — Génération et persistance de la carte
+
+**Question 1 — Échantillonnage de Poisson**
+
+La méthode `RoadLayout.sampleIntersections()` utilise un échantillonnage de Poisson par lancer de fléchettes.
+
+Elle effectue 30 000 tentatives de placement aléatoire. Chaque intersection candidate est acceptée uniquement si sa distance avec toutes les intersections existantes est supérieure ou égale à `city.intersectionSpacing()`.
+
+Cette vérification est réalisée avec `points.stream().allMatch()`.
+
+Contrairement à un placement entièrement aléatoire, cette méthode évite les regroupements d'intersections trop proches et permet une meilleure répartition sur la carte. Une marge de 150 pixels est également respectée autour de la ville.
+
+**Question 2 — Graphe de Gabriel**
+
+La méthode `gabrielGraph()` examine toutes les paires d'intersections. Une route est créée entre deux intersections uniquement si aucun autre point ne se trouve strictement à l'intérieur du cercle dont ces deux intersections forment le diamètre.
+
+Cette règle permet d'obtenir un graphe connexe et planaire dans les conditions normales de génération de la carte. Le graphe contient notamment l'arbre couvrant minimal.
+
+Dans `MapGeneratorTest`, deux tests vérifient ces propriétés :
+
+- `graphIsConnected()` : utilise un parcours en largeur (BFS) avec un `HashSet` et une `ArrayDeque`. Le test vérifie que le nombre de nœuds accessibles depuis le nœud 0 correspond au nombre total de nœuds.
+- `roadsNeverCrossOutsideIntersections()` : compare les paires de tronçons qui ne partagent pas de nœud. La méthode `properlyIntersect()` utilise des produits vectoriels pour détecter les croisements stricts.
+
+Ces tests vérifient les propriétés de la carte générée avec les paramètres et la graine par défaut.
+
+**Question 3 — Régénération de transit.db**
+
+La classe `MapStore` utilise la méthode `loadOrGenerate()` pour charger ou générer la carte.
+
+Le contenu de la carte est régénéré dans les situations suivantes :
+
+- Le fichier `transit.db` n'existe pas.
+- La version du schéma a changé.
+- La graine de génération a changé.
+- Les paramètres de la ville ont changé.
+- L'empreinte enregistrée est absente ou différente.
+
+L'empreinte, appelée `fingerprint`, est une chaîne de caractères composée de `SCHEMA_VERSION`, de la graine et des paramètres de la ville.
+
+Elle est enregistrée dans la table `meta`, avec la clé `fingerprint`.
+
+Si l'empreinte calculée est différente de celle enregistrée, `MapGenerator.generate()` génère une nouvelle carte et `MapStore.save()` remplace les tables de la carte dans une seule transaction SQL.
+
+Sinon, la carte existante est simplement chargée avec `MapStore.load()`.
+
+**Question 4 — Absence de requêtes SQLite pendant la simulation**
+
+SQLite sert à conserver la carte entre les exécutions du programme.
+
+Au démarrage, la méthode `MapStore.load()` charge les nœuds, les tronçons et les lignes de bus dans un objet `CityMap`. La connexion à la base est ensuite fermée automatiquement.
+
+Pendant la simulation, le moteur utilise directement les structures de données en mémoire, notamment les listes et les tableaux de voisins.
+
+Cette organisation évite les requêtes SQL répétitives, réduit les accès au disque et évite les problèmes de concurrence liés aux accès à la base pendant les ticks.
+
+Elle permet au moteur de fonctionner plus rapidement et de maintenir un rythme de simulation régulier.
+
+### 10. Questions transversales
+
+**Question 1 — Dépendances entre les paquetages**
+
+Les neuf paquetages du projet sont organisés selon leurs responsabilités.
+
+Voici les principales dépendances observées :
+
+- `model` : indépendant des autres paquetages.
+- `settings` : gestion des paramètres de simulation.
+- `graph` : algorithmes génériques de recherche de chemins.
+- `map` → `model`, `settings`, `graph`.
+- `trip` → `model`, `graph`.
+- `metrics` : gestion des statistiques.
+- `agent` → `model`, `trip`, `metrics`.
+- `engine` → `agent`, `model`, `settings`, `trip`, `metrics`.
+- `ui` → `engine`, `agent`, `model`, `settings`.
+
+Les flèches représentent les dépendances entre les paquetages.
+
+Aucun des huit autres paquetages ne dépend de `ui`. L'interface graphique utilise le moteur, mais le moteur n'a pas besoin de connaître l'interface graphique.
+
+Cette séparation permet de tester le moteur sans ouvrir de fenêtre, de modifier l'interface sans modifier la logique de simulation et de réduire le couplage entre les classes.
+
+**Question 2 — Analyse de la qualité du code**
+
+La classe que je trouve bien conçue est `Movement`.
+
+Elle possède une responsabilité précise : gérer les déplacements des véhicules. Les classes `Bus` et `Uber` possèdent chacune un objet `Movement`, ce qui permet de réutiliser le même code sans utiliser l'héritage.
+
+Cette organisation respecte deux règles de clean code présentées dans `ETUDIANTS.md` : une classe correspond à une idée et la composition est privilégiée par rapport à l'héritage.
+
+La classe que je trouve plus difficile à comprendre est `Customer`.
+
+Elle doit gérer plusieurs états (`WAITING`, `ASSIGNED`, `IN_TRANSIT` et `ARRIVED`), les correspondances, les interactions avec les véhicules et les accès concurrents.
+
+L'utilisation d'un `AtomicReference` et de `compareAndSet()` demande également de comprendre la programmation concurrente.
+
+Cependant, les noms des méthodes comme `tryClaim()`, `pickedUp()` et `droppedOff()` facilitent la compréhension du code en utilisant le vocabulaire du domaine du transport.
+
+**Question 3 — Ajouter un mode de transport à vélo**
+
+Pour ajouter un nouveau mode de transport à vélo, je créerais les classes suivantes :
+
+- `BikeRide` dans `trip` : représente un déplacement à vélo.
+- `Bike` dans `agent` : représente un vélo et gère son déplacement en réutilisant la classe `Movement`.
+
+Je modifierais également les classes suivantes :
+
+- `Ride` : autoriser `BikeRide` dans l'interface sealed.
+- `TripPlanner` : permettre de choisir un trajet à vélo.
+- `Customer` : gérer les déplacements à vélo et les changements d'état associés.
+- `Settings` : ajouter les paramètres des vélos, comme leur vitesse et leur nombre.
+- `Simulation` : créer et mettre à jour les vélos à chaque tick.
+- `Metrics` : enregistrer les statistiques liées aux vélos.
+- `VehicleView` et `CustomerView` : représenter ce nouveau mode de transport.
+- `Snapshot` : transmettre les informations des vélos à l'interface.
+- `VehicleRenderer` : dessiner les vélos sur la carte.
+- `SimulationPanel` et `DashboardPanel` : afficher les informations du nouveau mode de transport.
+
+Il faudrait également ajouter des tests unitaires pour vérifier les itinéraires, les déplacements et les statistiques des vélos.
+
+Cette proposition respecte l'architecture actuelle en conservant la séparation entre le modèle, les agents, le moteur et l'interface graphique.
+
