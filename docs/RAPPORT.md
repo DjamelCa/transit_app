@@ -783,3 +783,15 @@ La complexité temporelle du BFS est de O(V + E), contre O((V + E) log V) pour D
 Les 100 trajets aléatoires comparés possèdent la même longueur avec les deux algorithmes. Le trajet de 4 à 0 donne correctement [4, 2, 1, 0].
 
 Sur 1 000 trajets identiques, Dijkstra prend 78,73 ms et le BFS 7,80 ms. Le BFS est donc 10,09 fois plus rapide lors de cette mesure. Les trois tests de RoadsTest ont réussi.
+
+#### Q7 — Mémoriser les itinéraires (★★)
+
+**Réalisé par : Djamel Eddine Benaros**
+
+J'ai utilisé une `HashMap<StopPair, List<BusRide>>` pour mémoriser les itinéraires. Le record `StopPair` représente une paire départ-arrivée immuable. La méthode `computeIfAbsent()` lance Dijkstra uniquement lorsqu'un trajet est absent du cache.
+
+La recherche dans le cache possède une complexité moyenne de O(1). Avec 51 arrêts, il existe au maximum 51 × 50 = 2 550 paires distinctes, puisque les trajets vers le même arrêt sont exclus. La mémoire dépend du nombre de paires mémorisées et du nombre de courses par itinéraire.
+
+La méthode `synchronized` protège la HashMap contre les accès concurrents. Les listes mémorisées sont rendues immuables avec `List.copyOf()`.
+
+Sur 10 000 appels identiques pour les deux versions, le temps sans cache est de 87,68 ms, contre 15,45 ms avec cache, soit une accélération mesurée de 5,67 fois. Les sept tests de TripPlannerTest ont réussi et les itinéraires restent identiques.
