@@ -851,3 +851,27 @@ Le paramètre `city.roadLayout` permet de choisir entre `organique` et `damier`.
 Dans cette expérience, la ville organique offre des trajets plus courts et une attente moyenne inférieure. Le damier impose principalement des déplacements horizontaux et verticaux, ce qui peut allonger certains itinéraires. Les heures de mesure diffèrent de 19 minutes, ce qui limite la précision de la comparaison.
 
 Trois tests unitaires ont été ajoutés pour vérifier la connexité du damier, l'absence de croisements incorrects et le nombre attendu d'intersections et de routes. Les 11 tests de `MapGeneratorTest` ont réussi.b
+
+## Partie D — Tests et débogage
+
+### 1. Tests unitaires
+
+**Test 1 — Paquetage agent**
+
+- Comportement vérifié : la position précédente du véhicule est égale à sa position actuelle après un tick à l'arrêt.
+- Cas limite : un véhicule qui vient de terminer son déplacement et reste immobile.
+
+**Test 2 — Paquetage trip**
+
+- Comportement vérifié : les trajets en bus et en Uber sont gratuits lorsque tous les tarifs sont à zéro.
+- Cas limite : une course Uber de zéro minute et une course de dix minutes avec des tarifs nuls.
+
+**Test 3 — Paquetage settings**
+
+- Comportement vérifié : une valeur non numérique est refusée avec un message indiquant le nom du paramètre et la raison de l'erreur.
+- Cas limite : la valeur « abc » pour le paramètre fleet.busCapacity.
+
+### 2. Bug et correction
+
+Le rapport du bug et les captures d'écran sont disponibles
+dans le fichier [road-layout.md](bugs/road-layout.md).
