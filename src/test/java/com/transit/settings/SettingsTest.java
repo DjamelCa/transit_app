@@ -71,4 +71,16 @@ class SettingsTest {
         assertTrue(error.getMessage().contains("abc"));
         assertTrue(error.getMessage().contains("un nombre entier est attendu"));
     }
+    @Test
+    void organicRoadLayoutIsAccepted(@TempDir Path dir)
+            throws IOException {
+
+        Path scenario = Files.writeString(
+                dir.resolve("organique.properties"),
+                "city.roadLayout = organique\n");
+
+        Settings settings = Settings.load(scenario);
+
+        assertEquals("organique", settings.city().roadLayout());
+    }
 }
