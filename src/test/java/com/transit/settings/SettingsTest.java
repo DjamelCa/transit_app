@@ -55,4 +55,20 @@ class SettingsTest {
             assertEquals(onDisk, Set.copyOf(Scenarios.BUNDLED), "Scenarios.BUNDLED doit lister chaque fichier de scenarios/");
         }
     }
+    @Test
+    void invalidIntegerIsRefusedWithTheKeyName(
+            @TempDir Path dir) throws IOException {
+
+        Path scenario = Files.writeString(
+                dir.resolve("s.properties"),
+                "fleet.busCapacity = abc\n");
+
+        var error = assertThrows(
+                IllegalArgumentException.class,
+                () -> Settings.load(scenario));
+
+        assertTrue(error.getMessage().contains("fleet.busCapacity"));
+        assertTrue(error.getMessage().contains("abc"));
+        assertTrue(error.getMessage().contains("un nombre entier est attendu"));
+    }
 }
