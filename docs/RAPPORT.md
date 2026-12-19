@@ -192,6 +192,53 @@ Notre scénario personnalisé equilibre présente des résultats encourageants c
 
 Le moteur conserve également de bonnes performances dans les scénarios complexes testés. Toutefois, les limites du modèle et le nombre réduit de mesures empêchent de généraliser directement ces résultats à une véritable ville.
 
+Partie B — Exploration du code
+## Partie B — Exploration du code
+
+### 1. Model — Les données de la ville
+
+**Question 1**
+
+La classe `CityMap` utilise un tableau à deux dimensions `int[][] neighbors`. Chaque indice correspond à l'identifiant d'un nœud et contient un tableau avec les identifiants de ses voisins.
+
+La méthode `buildAdjacency()` fonctionne en deux passes :
+
+1. Compter le nombre de voisins de chaque nœud pour créer des tableaux de la bonne taille.
+2. Remplir les tableaux avec les identifiants des voisins.
+
+Pour trouver les voisins d'un nœud, il suffit d'accéder à `neighbors[id]`.
+
+L'utilisation de `int[][]` plutôt que `List<List<Integer>>` permet de réduire la consommation de mémoire et d'éviter la conversion des `int` en objets `Integer`.
+
+La complexité temporelle et mémoire de la construction est de O(V + E), où V représente le nombre de nœuds et E le nombre d'arêtes.
+
+**Question 2**
+
+L'absence de setters et l'utilisation de `List.copyOf()` empêchent la modification des listes de la carte après sa construction.
+
+Le paquetage `ui` profite de cette immutabilité. L'interface graphique utilise la carte sur le thread EDT (`AWT-EventQueue-0`), tandis que le moteur l'utilise sur le thread `simulation-engine`.
+
+Les deux threads peuvent donc lire la même carte sans avoir besoin de verrou. Cependant, les tableaux de voisins restent modifiables en Java et ne doivent pas être modifiés après leur construction.
+
+**Question 3**
+
+- Un arrêt est une intersection desservie par au moins une ligne de bus. Il est reconnu avec `isStop(id)`.
+- Un arrêt de correspondance est un arrêt desservi par au moins deux lignes de bus. Il est reconnu avec `isTransferStop(id)`.
+- Un terminus est le premier ou le dernier nœud d'une ligne de bus. Il est reconnu avec `terminals().contains(id)`.
+
+Un terminus peut également être un arrêt de correspondance.
+
+**Question 4 — Expérience avec le débogueur**
+
+J'ai lancé le scénario par défaut en mode Debug dans IntelliJ et placé un point d'arrêt à la fin du constructeur de `CityMap`.
+
+J'ai obtenu les résultats suivants :
+
+- Nombre de nœuds : 811.
+- Valeur de `neighbors[0].length` : 5.
+- Degré du nœud 0 : 5.
+
+Le nœud 0 possède donc cinq voisins dans le graphe de la ville.
 ### 2. Settings — Les réglages Partie B
 
 **Question 1**
@@ -803,4 +850,4 @@ Le paramètre `city.roadLayout` permet de choisir entre `organique` et `damier`.
 
 Dans cette expérience, la ville organique offre des trajets plus courts et une attente moyenne inférieure. Le damier impose principalement des déplacements horizontaux et verticaux, ce qui peut allonger certains itinéraires. Les heures de mesure diffèrent de 19 minutes, ce qui limite la précision de la comparaison.
 
-Trois tests unitaires ont été ajoutés pour vérifier la connexité du damier, l'absence de croisements incorrects et le nombre attendu d'intersections et de routes. Les 11 tests de `MapGeneratorTest` ont réussi.
+Trois tests unitaires ont été ajoutés pour vérifier la connexité du damier, l'absence de croisements incorrects et le nombre attendu d'intersections et de routes. Les 11 tests de `MapGeneratorTest` ont réussi.b
